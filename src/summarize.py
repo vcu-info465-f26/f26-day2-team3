@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import tempfile
+import time
 import tomllib
 from datetime import date
 from pathlib import Path
@@ -113,12 +114,12 @@ def generate_ai_overview(history: list[dict]) -> str:
             "For GitHub Actions, add it as a repository or environment secret."
         )
 
-    facts_lines = []
+    facts_lines = [f"Season history: {len(history)} snapshots from {history[0]['date']} to {history[-1]['date']}"]
+    facts_lines.append("")
+    
     for snapshot in history:
-        facts_lines.append(f"Snapshot Date: {snapshot['date']}")
-        for team in snapshot["standings"]:
-            facts_lines.append(f"- {team['team_name']}: {team['wins']} wins, {team['losses']} losses")
-        facts_lines.append("")
+        rankings = [f"{team['team_name']} ({team['wins']}-{team['losses']})" for team in snapshot["standings"]]
+        facts_lines.append(f"{snapshot['date']}: " + " | ".join(rankings))
     
     facts = "\n".join(facts_lines)
 
