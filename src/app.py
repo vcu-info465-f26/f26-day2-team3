@@ -25,6 +25,9 @@ SUMMARY_PATH = Path(__file__).resolve().parent.parent / "data" / "summary.md"
 BOXSCORE_DIRECTORY = Path(__file__).resolve().parent.parent / "boxscore"
 NEUTRAL_LINE_COLOR = "#C9C9D3"
 DOT_CLICK_RADIUS = 18
+
+# Cache for loaded team logos to avoid reloading on every frame
+_LOGO_CACHE = {}
 TEAM_COLORS = {
     "BC": ("#8A100B", "#BC9B6A"),
     "CAL": ("#003262", "#FDB515"),
@@ -73,6 +76,14 @@ def season_period_for_date(date: pd.Timestamp, season: int) -> str:
         if start_date <= date <= end_date:
             return name
     return "Offseason"
+
+
+def get_cached_logo(abbreviation: str):
+    """Load team logo from cache or disk, avoiding repeated I/O."""
+    if abbreviation not in _LOGO_CACHE:
+        logo_path = IMAGE_DIRECTORY / TEAM_LOGOS[abbreviation]
+        _LOGO_CACHE[abbreviation] = plt.imread(logo_path)
+    return _LOGO_CACHE[abbreviation]
 
 
 def chart_image(chart: Figure) -> bytes:
@@ -289,7 +300,7 @@ def standings_chart(
                 axis.annotate(str(rank), (date, rank), xytext=(0, 8),
                               textcoords="offset points", ha="center", fontsize=8,
                               weight="bold", color=primary, zorder=layer + 3)
-        logo = plt.imread(IMAGE_DIRECTORY / TEAM_LOGOS[abbreviation])
+        logo = get_cached_logo(abbreviation)
         axis.add_artist(AnnotationBbox(
             OffsetImage(logo, zoom=0.035, alpha=0.35 if dimmed else 1), endpoint,
             xybox=(16, 0), xycoords="data", boxcoords="offset points",
@@ -363,11 +374,19 @@ def render_animation(snapshot_history: pd.DataFrame, season: int) -> None:
         format_func=lambda team_id: "All teams" if team_id is None else team_names[team_id],
     )
 
+    if "frame_cache" not in st.session_state:
+        st.session_state.frame_cache = {}
+
     @st.fragment(run_every="1s" if st.session_state.animation_playing else None)
     def show_standings_animation() -> None:
         frame_index = st.session_state.animation_index
         snapshot_date = pd.Timestamp(animation_dates[frame_index])
-        frame_history = history[history["snapshot_date"] <= snapshot_date]
+        
+        cache_key = str(snapshot_date)
+        if cache_key not in st.session_state.frame_cache:
+            st.session_state.frame_cache[cache_key] = history[history["snapshot_date"] <= snapshot_date]
+        frame_history = st.session_state.frame_cache[cache_key]
+        
         week = frame_history.loc[
             frame_history["snapshot_date"] == snapshot_date, "week"
         ].iloc[0]
